@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>MuseumUpdater</AssemblyName>
+    <RootNamespace>MuseumUpdater</RootNamespace>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Общая модель манифеста и проверка хэшей (та же, что в клиенте) -->
+    <Compile Include="..\Shared\UpdateManifest.cs" Link="Shared\UpdateManifest.cs" />
+  </ItemGroup>
+
+</Project>

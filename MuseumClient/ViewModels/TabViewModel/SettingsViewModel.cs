@@ -85,6 +85,35 @@ namespace MuseumClient.ViewModels
             }
         }
 
+        // ===== Обновления программы =====
+
+        private bool _isCheckingUpdates;
+        public bool IsCheckingUpdates
+        {
+            get => _isCheckingUpdates;
+            set
+            {
+                _isCheckingUpdates = value;
+                OnPropertyChanged(nameof(IsCheckingUpdates));
+                CheckUpdatesCommand?.RaiseCanExecuteChanged();
+            }
+        }
+
+        public RelayCommand CheckUpdatesCommand { get; }
+
+        private async Task CheckUpdatesAsync()
+        {
+            try
+            {
+                IsCheckingUpdates = true;
+                await UpdateUiService.CheckAsync(silent: false);
+            }
+            finally
+            {
+                IsCheckingUpdates = false;
+            }
+        }
+
         // ===== Журнал действий =====
 
         public ObservableCollection<LogEntryDto> Logs { get; } = new();
@@ -229,6 +258,10 @@ namespace MuseumClient.ViewModels
             });
 
             ChangePasswordCommand = new RelayCommand(async _ => await ChangePasswordAsync());
+
+            CheckUpdatesCommand = new RelayCommand(
+                async _ => await CheckUpdatesAsync(),
+                _ => !IsCheckingUpdates);
 
             OpenGuideCommand = new RelayCommand(_ =>
             {

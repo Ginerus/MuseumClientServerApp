@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MuseumServer", "MuseumServe
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MuseumClient", "MuseumClient\MuseumClient.csproj", "{5648A836-1AAF-4A71-BB38-C3CFBA85D752}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MuseumUpdater", "MuseumUpdater\MuseumUpdater.csproj", "{CBA77568-B05D-4AEA-BC3F-B94EEDE79ABB}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,10 @@ Global
 		{5648A836-1AAF-4A71-BB38-C3CFBA85D752}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{5648A836-1AAF-4A71-BB38-C3CFBA85D752}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{5648A836-1AAF-4A71-BB38-C3CFBA85D752}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CBA77568-B05D-4AEA-BC3F-B94EEDE79ABB}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CBA77568-B05D-4AEA-BC3F-B94EEDE79ABB}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CBA77568-B05D-4AEA-BC3F-B94EEDE79ABB}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CBA77568-B05D-4AEA-BC3F-B94EEDE79ABB}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -1044,6 +1044,42 @@
                                 <TextBlock Grid.Column="1" Text="{Binding ServerVersion}" Foreground="#6B7280"/>
                             </Grid>
 
+                            <Separator Margin="0,10,0,5"/>
+
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Обновления" FontWeight="SemiBold"
+                                           Foreground="#374151" VerticalAlignment="Center"/>
+                                <Button Grid.Column="1"
+                                        Content="Проверить обновления"
+                                        Command="{Binding CheckUpdatesCommand}"
+                                        Padding="14,6"
+                                        Background="#4A90E2"
+                                        Foreground="White"
+                                        BorderThickness="0"
+                                        Cursor="Hand">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Root"
+                                                    Background="{TemplateBinding Background}"
+                                                    CornerRadius="8"
+                                                    Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center"
+                                                                  VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsEnabled" Value="False">
+                                                    <Setter TargetName="Root" Property="Opacity" Value="0.5"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </Grid>
+
                         </StackPanel>
 
                     </Border>

@@ -12,9 +12,9 @@
 	  <AssemblyName>MuseumSpace</AssemblyName>
 	  <Product>Museum Space</Product>
 	  
-	  <Version>1.0.0</Version>
-	  <AssemblyVersion>1.0.0.0</AssemblyVersion>
-	  <FileVersion>1.0.0.0</FileVersion>
+	  <Version>1.1.0</Version>
+	  <AssemblyVersion>1.1.0.0</AssemblyVersion>
+	  <FileVersion>1.1.0.0</FileVersion>
 	  
   </PropertyGroup>
 
@@ -44,6 +44,11 @@
 
   <ItemGroup>
     <Resource Include="Resources\logo.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Общая модель манифеста обновления и проверка хэшей (та же, что в MuseumUpdater) -->
+    <Compile Include="..\Shared\UpdateManifest.cs" Link="Shared\UpdateManifest.cs" />
   </ItemGroup>
 
 	<Target Name="CleanupLibVLC" AfterTargets="Publish">

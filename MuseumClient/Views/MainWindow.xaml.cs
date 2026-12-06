@@ -19,6 +19,15 @@ namespace MuseumClient.Views
         public MainWindow()
         {
             InitializeComponent();
+
+            // Автопоиск обновлений: один раз после открытия окна, дальше по таймеру.
+            Loaded += OnFirstLoaded;
+        }
+
+        private void OnFirstLoaded(object sender, RoutedEventArgs e)
+        {
+            Loaded -= OnFirstLoaded;
+            MuseumClient.Services.UpdateUiService.StartBackgroundChecks();
         }
     }
 }

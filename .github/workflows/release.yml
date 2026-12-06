@@ -1,0 +1,41 @@
+name: Release
+
+# Релиз выпускается по тегу вида v1.0.1:
+#   git tag v1.0.1
+#   git push origin v1.0.1
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build release (zip + manifest.json)
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = $env:TAG.TrimStart('v')
+          ./tools/build-release.ps1 -Version $version
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $zip = Get-ChildItem artifacts -Filter 'MuseumSpace-*.zip' | Select-Object -First 1
+          gh release create $env:TAG $zip.FullName artifacts/manifest.json `
+            --title "Museum Space $env:TAG" `
+            --generate-notes
