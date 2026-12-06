@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 
 namespace MuseumClient.Services
@@ -34,7 +35,8 @@ namespace MuseumClient.Services
         private const string Owner = "Ginerus";
         private const string Repo = "MuseumClientServerApp";
 
-        private const string ManifestAssetName = "manifest.json";
+        // Релизы клиента помечены тегами client-v1.0.1, релизы сервера — server-v1.0.0.
+        private const string ClientTagPrefix = "client-v";
         private const string UpdaterFileName = "MuseumUpdater.exe";
 
         private const long MaxManifestBytes = 5 * 1024 * 1024;
@@ -68,8 +70,12 @@ namespace MuseumClient.Services
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(20));
 
+            var runtimeId = CurrentRuntimeId;
+            if (runtimeId == null)
+                return null; // другая архитектура процессора: обновления для неё не выпускаются
+
             using var response = await Http.GetAsync(
-                $"https://api.github.com/repos/{Owner}/{Repo}/releases/latest", timeout.Token);
+                $"https://api.github.com/repos/{Owner}/{Repo}/releases?per_page=30", timeout.Token);
 
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
                 return null; // релизов нет
@@ -81,14 +87,36 @@ namespace MuseumClient.Services
             response.EnsureSuccessStatusCode();
 
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
-            var root = doc.RootElement;
 
-            var tag = root.GetProperty("tag_name").GetString() ?? "";
-            if (!TryParseVersion(tag, out var latest))
-                return null; // тег не похож на версию
+            // В репозитории лежат и релизы сервера (server-v...), и клиента (client-v...),
+            // поэтому берём не "latest", а самый новый релиз клиента.
+            JsonElement? best = null;
+            var latest = new Version(0, 0, 0, 0);
+            var tag = "";
 
-            if (latest <= CurrentVersion)
+            foreach (var release in doc.RootElement.EnumerateArray())
+            {
+                if (release.TryGetProperty("draft", out var draft) && draft.GetBoolean())
+                    continue;
+                if (release.TryGetProperty("prerelease", out var pre) && pre.GetBoolean())
+                    continue;
+
+                var releaseTag = release.GetProperty("tag_name").GetString() ?? "";
+                if (!TryParseClientTag(releaseTag, out var version))
+                    continue;
+
+                if (best == null || version > latest)
+                {
+                    best = release;
+                    latest = version;
+                    tag = releaseTag;
+                }
+            }
+
+            if (best == null || latest <= CurrentVersion)
                 return null;
+
+            var root = best.Value;
 
             var notes = root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "";
 
@@ -101,12 +129,14 @@ namespace MuseumClient.Services
                 })
                 .ToList();
 
-            var manifestAsset = assets.FirstOrDefault(a => a.Name == ManifestAssetName)
-                ?? throw new InvalidDataException("В релизе нет manifest.json.");
+            // Для каждой разрядности свой манифест и свой архив: manifest-win-x64.json, manifest-win-x86.json.
+            var manifestName = $"manifest-{runtimeId}.json";
+            var manifestAsset = assets.FirstOrDefault(a => a.Name == manifestName)
+                ?? throw new InvalidDataException($"В релизе нет {manifestName}.");
 
             EnsureGitHubUrl(manifestAsset.Url);
             if (manifestAsset.Size > MaxManifestBytes)
-                throw new InvalidDataException("manifest.json слишком большой.");
+                throw new InvalidDataException($"{manifestName} слишком большой.");
 
             var manifestJson = await Http.GetStringAsync(manifestAsset.Url, timeout.Token);
             var manifest = UpdateManifest.Parse(manifestJson);
@@ -114,7 +144,7 @@ namespace MuseumClient.Services
             // Версия в манифесте должна совпадать с тегом, иначе в релиз
             // могли выложить файлы от другой версии.
             if (!TryParseVersion(manifest.Version, out var manifestVersion) || manifestVersion != latest)
-                throw new InvalidDataException("Версия в manifest.json не совпадает с версией релиза.");
+                throw new InvalidDataException($"Версия в {manifestName} не совпадает с версией релиза.");
 
             var archive = assets.FirstOrDefault(a => a.Name == manifest.Archive.Name)
                 ?? throw new InvalidDataException($"В релизе нет архива {manifest.Archive.Name}.");
@@ -302,6 +332,26 @@ namespace MuseumClient.Services
             {
                 throw new InvalidDataException("Недопустимая ссылка на файл обновления.");
             }
+        }
+
+        /// <summary>Разрядность запущенной программы: win-x64 или win-x86 (иначе null).</summary>
+        private static string? CurrentRuntimeId =>
+            RuntimeInformation.ProcessArchitecture switch
+            {
+                Architecture.X64 => "win-x64",
+                Architecture.X86 => "win-x86",
+                _ => null
+            };
+
+        /// <summary>"client-v1.0.1" → 1.0.1.0. Теги сервера и прочие не подходят.</summary>
+        private static bool TryParseClientTag(string tag, out Version version)
+        {
+            version = new Version(0, 0, 0, 0);
+
+            if (!tag.StartsWith(ClientTagPrefix, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            return TryParseVersion(tag.Substring(ClientTagPrefix.Length), out version);
         }
 
         private static bool TryParseVersion(string text, out Version version)

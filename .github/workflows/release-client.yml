@@ -1,0 +1,47 @@
+name: Release client
+
+# Релиз клиента выпускается по тегу client-v1.0.1:
+#   git tag client-v1.0.1
+#   git push origin client-v1.0.1
+# Релизы сервера (теги server-v...) этот workflow не затрагивает.
+on:
+  push:
+    tags:
+      - 'client-v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build client (win-x64 + win-x86, zip + manifest)
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = $env:TAG -replace '^client-v', ''
+          # Если клиент публикуется вместе со средой .NET, добавьте -SelfContained
+          ./tools/build-release.ps1 -Version $version
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $version = $env:TAG -replace '^client-v', ''
+          gh release create $env:TAG `
+            artifacts/MuseumSpace-win-x64.zip `
+            artifacts/MuseumSpace-win-x86.zip `
+            artifacts/manifest-win-x64.json `
+            artifacts/manifest-win-x86.json `
+            --title "v$version - Client" `
+            --notes "Клиентское приложение MuseumSpace версии $version. Для работы требуется серверная часть (отдельный релиз). Установщик MuseumSpaceSetup.exe при необходимости добавьте к релизу вручную."
