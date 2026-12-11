@@ -8,6 +8,7 @@ using System.Windows;
 using System.Windows.Data;
 using System;
 using System.IO;
+using System.Linq;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -98,11 +99,15 @@ namespace MuseumClient.ViewModels
                         Exhibits.Add(item);
                     }
 
-                    // Загрузка картинок
-                    _ = LoadThumbnailsAsync();
-                }
+                    SetupCollectionView();
 
-                SetupCollectionView();
+                    // Загрузка картинок (в фоне, не блокирует список)
+                    _ = LoadThumbnailsAsync(Exhibits.ToList());
+                }
+                else
+                {
+                    SetupCollectionView();
+                }
             }
             catch (Exception ex)
             {
@@ -123,6 +128,9 @@ namespace MuseumClient.ViewModels
             {
                 using (ExhibitsView.DeferRefresh())
                 {
+                    ExhibitsView.SortDescriptions.Clear();
+                    ExhibitsView.SortDescriptions.Add(new SortDescription(nameof(ExhibitDto.DepartmentName), ListSortDirection.Ascending));
+                    ExhibitsView.SortDescriptions.Add(new SortDescription(nameof(ExhibitDto.Name), ListSortDirection.Ascending));
                     ExhibitsView.GroupDescriptions.Clear();
                     ExhibitsView.GroupDescriptions.Add(
                         new PropertyGroupDescription(nameof(ExhibitDto.DepartmentName))
@@ -152,34 +160,46 @@ namespace MuseumClient.ViewModels
         private void OnPropertyChanged(string name)
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
-        // Загрузка картинок с header
-        private async Task LoadThumbnailsAsync()
+        // Загрузка миниатюр: несколько запросов одновременно (раньше шли строго по одному)
+        private async Task LoadThumbnailsAsync(System.Collections.Generic.List<ExhibitDto> items)
         {
-            foreach (var exhibit in Exhibits)
+            using var limit = new System.Threading.SemaphoreSlim(4);
+
+            var tasks = items.Select(async exhibit =>
             {
+                await limit.WaitAsync();
+
                 try
                 {
                     var bytes = await _apiService.GetBytesAsync($"Exhibit/thumbnail/{exhibit.ExhibitId}");
 
-                    var image = new BitmapImage();
-
-                    using (var ms = new MemoryStream(bytes))
+                    // Декодируем не в UI-потоке, готовую замороженную картинку отдаём в модель
+                    var image = await Task.Run(() =>
                     {
-                        image.BeginInit();
-                        image.CacheOption = BitmapCacheOption.OnLoad;
-                        image.StreamSource = ms;
-                        image.EndInit();
-                        image.Freeze();
-                    }
+                        var bmp = new BitmapImage();
+                        using var ms = new MemoryStream(bytes);
+                        bmp.BeginInit();
+                        bmp.CacheOption = BitmapCacheOption.OnLoad;
+                        bmp.StreamSource = ms;
+                        bmp.DecodePixelWidth = 400; // миниатюре не нужен полный размер
+                        bmp.EndInit();
+                        bmp.Freeze();
+                        return bmp;
+                    });
 
                     exhibit.ThumbnailImage = image;
-
                 }
                 catch
                 {
                     // можно позже заменить на placeholder
                 }
-            }
+                finally
+                {
+                    limit.Release();
+                }
+            });
+
+            await Task.WhenAll(tasks);
         }
 
         private async Task DeleteExhibit(object? parameter)

@@ -56,38 +56,52 @@
 
     <Grid Background="White">
 
-        <Button Content="➕ Добавить экспонат"
-            Width="170"
-            Height="38"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Top"
-            Margin="0,15,20,0"
-            Panel.ZIndex="100"
-            Background="#4A90E2"
-            Foreground="White"
-            FontWeight="SemiBold"
-            BorderThickness="0"
-            Cursor="Hand"
-            Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisibilityConverter}}"
-            Command="{Binding CreateExhibitCommand}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
 
-            <Button.Template>
-                <ControlTemplate TargetType="Button">
-                    <Border Background="{TemplateBinding Background}"
-                        CornerRadius="8">
+        <!-- ПАНЕЛЬ: заголовок и кнопка добавления (больше не перекрывает контент) -->
+        <Grid Grid.Row="0" Margin="20,15,20,0">
 
-                        <ContentPresenter HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"/>
+            <TextBlock Text="Экспонаты"
+                       FontSize="22"
+                       FontWeight="Bold"
+                       Foreground="#1F2937"
+                       VerticalAlignment="Center"/>
 
-                    </Border>
-                </ControlTemplate>
-            </Button.Template>
+            <Button Content="➕ Добавить экспонат"
+                    MinWidth="170"
+                    Height="38"
+                    HorizontalAlignment="Right"
+                    Background="#4A90E2"
+                    Foreground="White"
+                    FontWeight="SemiBold"
+                    BorderThickness="0"
+                    Cursor="Hand"
+                    Visibility="{Binding CanEdit, Converter={StaticResource BoolToVisibilityConverter}}"
+                    Command="{Binding CreateExhibitCommand}">
 
-        </Button>
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                CornerRadius="8"
+                                Padding="14,0">
+                            <ContentPresenter HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Button.Template>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            </Button>
+        </Grid>
 
-            <ItemsControl ItemsSource="{Binding Exhibits}">
+        <ScrollViewer Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+
+            <ItemsControl ItemsSource="{Binding Exhibits}"
+                          Margin="0,0,0,12">
 
                 <!-- ========================= -->
                 <!-- GROUP HEADER -->
@@ -107,7 +121,7 @@
                     </GroupStyle>
                 </ItemsControl.GroupStyle>
 
-                <!-- WRAP -->
+                <!-- WRAP: карточки внутри отдела переносятся по ширине окна -->
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
                         <WrapPanel Margin="12"/>
@@ -128,7 +142,8 @@
                                         Width="180"
                                         Height="200"
                                         Margin="8"
-                                        Padding="10">
+                                        Padding="10"
+                                        ToolTip="{Binding Name}">
 
                                     <Border.Effect>
                                         <DropShadowEffect BlurRadius="12"
@@ -153,9 +168,12 @@
                                         <TextBlock Text="{Binding Name}"
                                                    TextWrapping="Wrap"
                                                    TextAlignment="Center"
-                                                   FontSize="12"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   FontSize="13"
+                                                   FontWeight="SemiBold"
                                                    Foreground="#374151"
-                                                   MaxHeight="40"/>
+                                                   MaxHeight="40"
+                                                   MinHeight="36"/>
 
                                     </StackPanel>
                                 </Border>

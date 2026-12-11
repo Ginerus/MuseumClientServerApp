@@ -5,9 +5,10 @@
     <Grid Background="White">
 
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="450"/>
-            <ColumnDefinition Width="20"/>
-            <ColumnDefinition Width="*"/>
+            <!-- фото занимает ~40% ширины, но не меньше 260 и не больше 620 -->
+            <ColumnDefinition Width="2*" MinWidth="260" MaxWidth="620"/>
+            <ColumnDefinition Width="0"/>
+            <ColumnDefinition Width="3*" MinWidth="320"/>
         </Grid.ColumnDefinitions>
 
         <!-- Фото экспоната -->
@@ -75,7 +76,7 @@
 
                         <Button Grid.Column="1"
                                 Content="Редактировать"
-                                Width="130"
+                                MinWidth="130"
                                 Height="36"
                                 Background="#F59E0B"
                                 Foreground="White"
@@ -91,7 +92,7 @@
 
                         <Button Grid.Column="3"
                                 Content="Сохранить"
-                                Width="120"
+                                MinWidth="120"
                                 Height="36"
                                 Background="#4A90E2"
                                 Foreground="White"
@@ -107,7 +108,7 @@
 
                         <Button Grid.Column="5"
                                 Content="Удалить"
-                                Width="120"
+                                MinWidth="120"
                                 Height="36"
                                 Background="#D9534F"
                                 Foreground="White"
