@@ -31,15 +31,31 @@ namespace MuseumClient.ViewModels
 
         public ObservableCollection<ExhibitDto> Exhibits { get; } = new();
 
-        private ICollectionView? _exhibitsView;
-        public ICollectionView? ExhibitsView
+        // Плоский список строк для виртуализируемого ListBox:
+        // строка = заголовок отдела или ряд карточек
+        private System.Collections.Generic.IReadOnlyList<ExhibitRow> _rows = Array.Empty<ExhibitRow>();
+        public System.Collections.Generic.IReadOnlyList<ExhibitRow> Rows
         {
-            get => _exhibitsView;
+            get => _rows;
             private set
             {
-                _exhibitsView = value;
-                OnPropertyChanged(nameof(ExhibitsView));
+                _rows = value;
+                OnPropertyChanged(nameof(Rows));
             }
+        }
+
+        private int _columns = 4;
+
+        /// <summary>Вызывается при изменении ширины окна: сколько карточек в ряду.</summary>
+        public void SetColumns(int columns)
+        {
+            columns = Math.Max(1, columns);
+
+            if (columns == _columns && _rows.Count > 0)
+                return;
+
+            _columns = columns;
+            RebuildRows();
         }
 
         private bool _isLoading;
@@ -99,15 +115,10 @@ namespace MuseumClient.ViewModels
                         Exhibits.Add(item);
                     }
 
-                    SetupCollectionView();
+                }
 
-                    // Загрузка картинок (в фоне, не блокирует список)
-                    _ = LoadThumbnailsAsync(Exhibits.ToList());
-                }
-                else
-                {
-                    SetupCollectionView();
-                }
+                _thumbRequested.Clear();
+                RebuildRows();
             }
             catch (Exception ex)
             {
@@ -119,25 +130,34 @@ namespace MuseumClient.ViewModels
             }
         }
 
-        // Группировка по отделам
-        private void SetupCollectionView()
+        // Группировка по отделам и разбивка на ряды по числу колонок
+        private void RebuildRows()
         {
-            ExhibitsView = CollectionViewSource.GetDefaultView(Exhibits);
+            var rows = new System.Collections.Generic.List<ExhibitRow>();
 
-            if (ExhibitsView != null)
+            var groups = Exhibits
+                .OrderBy(e => e.DepartmentName, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
+                .GroupBy(e => e.DepartmentName);
+
+            foreach (var group in groups)
             {
-                using (ExhibitsView.DeferRefresh())
-                {
-                    ExhibitsView.SortDescriptions.Clear();
-                    ExhibitsView.SortDescriptions.Add(new SortDescription(nameof(ExhibitDto.DepartmentName), ListSortDirection.Ascending));
-                    ExhibitsView.SortDescriptions.Add(new SortDescription(nameof(ExhibitDto.Name), ListSortDirection.Ascending));
-                    ExhibitsView.GroupDescriptions.Clear();
-                    ExhibitsView.GroupDescriptions.Add(
-                        new PropertyGroupDescription(nameof(ExhibitDto.DepartmentName))
-                    );
-                }
+                rows.Add(new ExhibitRow(group.Key, Array.Empty<ExhibitDto>()));
+
+                var items = group.ToList();
+
+                for (int i = 0; i < items.Count; i += _columns)
+                    rows.Add(new ExhibitRow(null, items.GetRange(i, Math.Min(_columns, items.Count - i))));
             }
+
+            RowsRebuilding?.Invoke();
+            Rows = rows;
+            RowsRebuilt?.Invoke();
         }
+
+        // Чтобы после удаления/изменения числа колонок список не прыгал в начало
+        public event Action? RowsRebuilding;
+        public event Action? RowsRebuilt;
 
         // Клик по экспонату
         private async Task OpenExhibit(object? parameter)
@@ -160,46 +180,50 @@ namespace MuseumClient.ViewModels
         private void OnPropertyChanged(string name)
             => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
-        // Загрузка миниатюр: несколько запросов одновременно (раньше шли строго по одному)
-        private async Task LoadThumbnailsAsync(System.Collections.Generic.List<ExhibitDto> items)
+        // Миниатюры грузим лениво: только для карточек, которые попали на экран
+        private readonly System.Collections.Generic.HashSet<int> _thumbRequested = new();
+        private readonly System.Threading.SemaphoreSlim _thumbLimit = new(4);
+
+        public void RequestThumbnail(ExhibitDto exhibit)
         {
-            using var limit = new System.Threading.SemaphoreSlim(4);
+            if (exhibit.ThumbnailImage != null || !_thumbRequested.Add(exhibit.ExhibitId))
+                return;
 
-            var tasks = items.Select(async exhibit =>
+            _ = LoadThumbnailAsync(exhibit);
+        }
+
+        private async Task LoadThumbnailAsync(ExhibitDto exhibit)
+        {
+            await _thumbLimit.WaitAsync();
+
+            try
             {
-                await limit.WaitAsync();
+                var bytes = await _apiService.GetBytesAsync($"Exhibit/thumbnail/{exhibit.ExhibitId}");
 
-                try
+                // Декодируем не в UI-потоке; DecodePixelWidth — миниатюре не нужен полный размер
+                var image = await Task.Run(() =>
                 {
-                    var bytes = await _apiService.GetBytesAsync($"Exhibit/thumbnail/{exhibit.ExhibitId}");
+                    var bmp = new BitmapImage();
+                    using var ms = new MemoryStream(bytes);
+                    bmp.BeginInit();
+                    bmp.CacheOption = BitmapCacheOption.OnLoad;
+                    bmp.StreamSource = ms;
+                    bmp.DecodePixelWidth = 320;
+                    bmp.EndInit();
+                    bmp.Freeze();
+                    return bmp;
+                });
 
-                    // Декодируем не в UI-потоке, готовую замороженную картинку отдаём в модель
-                    var image = await Task.Run(() =>
-                    {
-                        var bmp = new BitmapImage();
-                        using var ms = new MemoryStream(bytes);
-                        bmp.BeginInit();
-                        bmp.CacheOption = BitmapCacheOption.OnLoad;
-                        bmp.StreamSource = ms;
-                        bmp.DecodePixelWidth = 400; // миниатюре не нужен полный размер
-                        bmp.EndInit();
-                        bmp.Freeze();
-                        return bmp;
-                    });
-
-                    exhibit.ThumbnailImage = image;
-                }
-                catch
-                {
-                    // можно позже заменить на placeholder
-                }
-                finally
-                {
-                    limit.Release();
-                }
-            });
-
-            await Task.WhenAll(tasks);
+                exhibit.ThumbnailImage = image;
+            }
+            catch
+            {
+                // можно позже заменить на placeholder
+            }
+            finally
+            {
+                _thumbLimit.Release();
+            }
         }
 
         private async Task DeleteExhibit(object? parameter)
@@ -222,6 +246,7 @@ namespace MuseumClient.ViewModels
                 if (result)
                 {
                     Exhibits.Remove(exhibit);
+                    RebuildRows();
                 }
                 else
                 {
@@ -253,5 +278,22 @@ namespace MuseumClient.ViewModels
         {
             OnPropertyChanged(nameof(CanEdit));
         }   
+    }
+}
+
+namespace MuseumClient.ViewModels
+{
+    /// <summary>Строка списка экспонатов: заголовок отдела либо ряд карточек.</summary>
+    public class ExhibitRow
+    {
+        public ExhibitRow(string? header, System.Collections.Generic.IReadOnlyList<MuseumClient.Models.ExhibitDto> items)
+        {
+            Header = header;
+            Items = items;
+        }
+
+        public string? Header { get; }
+        public bool IsHeader => Header != null;
+        public System.Collections.Generic.IReadOnlyList<MuseumClient.Models.ExhibitDto> Items { get; }
     }
 }

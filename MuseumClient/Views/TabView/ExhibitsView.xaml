@@ -96,45 +96,71 @@
             </Button>
         </Grid>
 
-        <ScrollViewer Grid.Row="1"
-                      VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
+        <!-- СПИСОК. Раньше все карточки (101+) создавались сразу, да ещё с тенью у каждой, -
+             поэтому прокрутка тормозила. Теперь это виртуализируемый ListBox из СТРОК:
+             строка = заголовок отдела либо ряд карточек. Создаются только видимые строки. -->
+        <ListBox x:Name="ExhibitList"
+                 Grid.Row="1"
+                 ItemsSource="{Binding Rows}"
+                 Background="Transparent"
+                 BorderThickness="0"
+                 Padding="0"
+                 HorizontalContentAlignment="Stretch"
+                 Focusable="False"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 ScrollViewer.CanContentScroll="True"
+                 VirtualizingPanel.IsVirtualizing="True"
+                 VirtualizingPanel.ScrollUnit="Pixel"
+                 VirtualizingPanel.VirtualizationMode="Standard"
+                 SizeChanged="List_SizeChanged">
 
-            <ItemsControl ItemsSource="{Binding Exhibits}"
-                          Margin="0,0,0,12">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem">
+                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <ContentPresenter/>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </ListBox.ItemContainerStyle>
 
-                <!-- ========================= -->
-                <!-- GROUP HEADER -->
-                <!-- ========================= -->
-                
-                <ItemsControl.GroupStyle>
-                    <GroupStyle>
-                        <GroupStyle.HeaderTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Name}"
-                                           FontSize="18"
-                                           FontWeight="Bold"
-                                           Margin="16,20,16,10"
-                                           Foreground="#334155"/>
-                            </DataTemplate>
-                        </GroupStyle.HeaderTemplate>
-                    </GroupStyle>
-                </ItemsControl.GroupStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid>
 
-                <!-- WRAP: карточки внутри отдела переносятся по ширине окна -->
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel Margin="12"/>
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
+                        <!-- ЗАГОЛОВОК ОТДЕЛА -->
+                        <TextBlock Text="{Binding Header}"
+                                   FontSize="18"
+                                   FontWeight="Bold"
+                                   Margin="28,20,16,10"
+                                   Foreground="#334155"
+                                   Visibility="{Binding IsHeader,
+                                                Converter={StaticResource BoolToVisibilityConverter}}"/>
 
-                <!-- ITEM -->
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
+                        <!-- РЯД КАРТОЧЕК -->
+                        <ItemsControl ItemsSource="{Binding Items}"
+                                      Margin="12,0"
+                                      Visibility="{Binding IsHeader,
+                                                   Converter={StaticResource BoolToVisibilityConverter},
+                                                   ConverterParameter=False}">
+
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
                         <Grid>
 
                             <Button Command="{Binding DataContext.OpenExhibitCommand,
-                                              RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                              RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"
                                     Style="{StaticResource ExhibitCardButtonStyle}">
 
@@ -143,13 +169,8 @@
                                         Height="200"
                                         Margin="8"
                                         Padding="10"
-                                        ToolTip="{Binding Name}">
-
-                                    <Border.Effect>
-                                        <DropShadowEffect BlurRadius="12"
-                                                          ShadowDepth="2"
-                                                          Opacity="0.08"/>
-                                    </Border.Effect>
+                                        ToolTip="{Binding Name}"
+                                        Loaded="Card_Loaded">
 
                                     <StackPanel VerticalAlignment="Center">
 
@@ -196,10 +217,10 @@
                                     IsTabStop="False"
                                     Panel.ZIndex="10"
                                     Command="{Binding DataContext.DeleteExhibitCommand,
-                                                RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"
                                     Visibility="{Binding DataContext.CanEdit,
-                                                 RelativeSource={RelativeSource AncestorType=ItemsControl},
+                                                 RelativeSource={RelativeSource AncestorType=UserControl},
                                                  Converter={StaticResource BoolToVisibilityConverter}}">
 
                                 <Button.Template>
@@ -252,10 +273,10 @@
                                     IsTabStop="False"
                                     Panel.ZIndex="10"
                                     Command="{Binding DataContext.EditExhibitCommand,
-                                            RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            RelativeSource={RelativeSource AncestorType=UserControl}}"
                                     CommandParameter="{Binding}"
                                     Visibility="{Binding DataContext.CanEdit,
-                                                 RelativeSource={RelativeSource AncestorType=ItemsControl},
+                                                 RelativeSource={RelativeSource AncestorType=UserControl},
                                                  Converter={StaticResource BoolToVisibilityConverter}}">
 
                                 <Button.Template>
@@ -287,11 +308,14 @@
                                 </Button.Template>
                             </Button>
                         </Grid>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
 
-            </ItemsControl>
-        </ScrollViewer>
+                        </ItemsControl>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
 
     </Grid>
 </UserControl>
