@@ -18,6 +18,16 @@ namespace MuseumUpdater
         private const string KeepIfExists = "AppSettings.json";
         private const string InstalledManifestName = "update-manifest.json";
 
+        // Файлы установщика MuseumSpaceInstaller: их в пакете обновления нет, но они нужны
+        // (удаление программы, значок ярлыков). Никогда не удаляем и не перезаписываем.
+        private static readonly string[] ProtectedFiles = { "Uninstall.exe", ".uninstall", "logo.ico" };
+
+        // Остатки старого видеоплеера (LibVLC). Нового плеера на WebView2 они не касаются,
+        // а у программы, поставленной установщиком, прошлого update-manifest.json ещё нет —
+        // без этого списка папка libvlc (~100 МБ) осталась бы навсегда.
+        private static readonly string[] LegacyDirectories = { "libvlc" };
+        private static readonly string[] LegacyFiles = { "LibVLCSharp.dll", "LibVLCSharp.WPF.dll" };
+
         private static string _logPath = "";
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -79,7 +89,8 @@ namespace MuseumUpdater
                         var current = new HashSet<string>(manifest.Files.Keys, StringComparer.OrdinalIgnoreCase);
                         toDelete.AddRange(previous.Files.Keys.Where(k =>
                             !current.Contains(k) &&
-                            !k.Equals(KeepIfExists, StringComparison.OrdinalIgnoreCase)));
+                            !k.Equals(KeepIfExists, StringComparison.OrdinalIgnoreCase) &&
+                            !IsProtected(k)));
                     }
                     catch (Exception ex)
                     {
@@ -108,6 +119,9 @@ namespace MuseumUpdater
                     if (exists && relative.Equals(KeepIfExists, StringComparison.OrdinalIgnoreCase))
                         continue; // настройки пользователя оставляем
 
+                    if (IsProtected(relative))
+                        continue; // файлы установщика не трогаем
+
                     Directory.CreateDirectory(Path.GetDirectoryName(to)!);
 
                     if (exists)
@@ -130,6 +144,11 @@ namespace MuseumUpdater
 
                 Log($"Обновление до {manifest.Version} установлено.");
 
+                // Файлы уже на месте и проверены, дальше — уборка и реестр.
+                // Ошибки здесь не откатывают обновление: программа уже работает.
+                RemoveLegacy(target, manifest);
+                UpdateRegistry(target, manifest.Version);
+
                 TryDelete(source);
                 TryDelete(backupDir);
 
@@ -150,6 +169,76 @@ namespace MuseumUpdater
                 Restart(exe);
                 return 1;
             }
+        }
+
+        // ---------- после установки ----------
+
+        private static bool IsProtected(string relative)
+            => ProtectedFiles.Any(p => p.Equals(relative.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
+
+        private static void RemoveLegacy(string target, UpdateManifest manifest)
+        {
+            try
+            {
+                var inPackage = new HashSet<string>(
+                    manifest.Files.Keys.Select(k => k.Replace('\\', '/')),
+                    StringComparer.OrdinalIgnoreCase);
+
+                foreach (var name in LegacyDirectories)
+                {
+                    // Если новая версия снова положила что-то в эту папку — не трогаем
+                    if (inPackage.Any(k => k.StartsWith(name + "/", StringComparison.OrdinalIgnoreCase)))
+                        continue;
+
+                    var dir = Path.Combine(target, name);
+                    if (!Directory.Exists(dir))
+                        continue;
+
+                    Retry(() => Directory.Delete(dir, recursive: true));
+                    Log("Удалена устаревшая папка: " + name);
+                }
+
+                foreach (var name in LegacyFiles)
+                {
+                    if (inPackage.Contains(name))
+                        continue;
+
+                    var path = Path.Combine(target, name);
+                    if (!File.Exists(path))
+                        continue;
+
+                    Retry(() => File.Delete(path));
+                    Log("Удалён устаревший файл: " + name);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("Не удалось убрать устаревшие файлы: " + ex.Message);
+            }
+        }
+
+        private static void UpdateRegistry(string target, string version)
+        {
+            if (!OperatingSystem.IsWindows())
+                return;
+
+            try
+            {
+                InstallRegistry.Update(target, DisplayVersion(version), Log);
+            }
+            catch (Exception ex)
+            {
+                Log("Реестр не обновлён: " + ex.Message);
+            }
+        }
+
+        // «1.0.2.0» → «1.0.2», как показывает установщик в «Программы и компоненты»
+        private static string DisplayVersion(string version)
+        {
+            if (Version.TryParse(version, out var v))
+                return v.Revision > 0 ? v.ToString() : v.ToString(v.Build < 0 ? 2 : 3);
+
+            return version;
         }
 
         // ---------- откат ----------
