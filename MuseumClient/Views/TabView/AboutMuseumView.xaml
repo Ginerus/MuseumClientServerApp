@@ -181,6 +181,29 @@
 
                 </UniformGrid>
 
+                <!-- Ошибка загрузки (данные не подменяем текстом ошибки) -->
+                <Border Margin="20,0,20,0"
+                        Padding="12,8"
+                        CornerRadius="10"
+                        Background="#FEF2F2"
+                        BorderBrush="#FCA5A5"
+                        BorderThickness="1"
+                        Visibility="{Binding HasLoadError,
+                                     Converter={StaticResource BoolToVisibilityConverter}}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right"
+                                Content="Повторить"
+                                Command="{Binding LoadCommand}"
+                                Margin="12,0,0,0"
+                                Padding="12,4"
+                                Cursor="Hand"/>
+                        <TextBlock Text="{Binding LoadError}"
+                                   TextWrapping="Wrap"
+                                   Foreground="#B91C1C"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Border>
+
                 <!-- ========================= -->
                 <!-- INFO SECTION TITLE -->
                 <!-- ========================= -->
@@ -519,24 +542,39 @@
                                                          Converter={StaticResource 
                                                          InverseBoolToVisibilityConverter}}"/>
 
-                        <RichTextBox Margin="15, 20, 15, 20"
-                                     FontSize="14"
-                                     Foreground="#4B5563"
-                                     Background="Transparent"
-                                     BorderThickness="0"
-                                     Padding="0"
-                                     VerticalScrollBarVisibility="Auto"
-                                     Visibility="{Binding IsEditing,
-                                     Converter={StaticResource BoolToVisibilityConverter}}">
-
-                            <FlowDocument>
-                                <Paragraph LineHeight="26"
-                                           TextAlignment="Justify">
-                                    <Run Text="{Binding MuseumDescription}"/>
-                                </Paragraph>
-                            </FlowDocument>
-
-                        </RichTextBox>
+                        <!-- Поле редактирования: обычный TextBox со своим текстом.
+                             Основной текст меняется только при сохранении. -->
+                        <TextBox x:Name="DescriptionEditor"
+                                 Margin="15,20,15,20"
+                                 MinHeight="180"
+                                 FontSize="14"
+                                 Foreground="#4B5563"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Padding="0"
+                                 AcceptsReturn="True"
+                                 AcceptsTab="False"
+                                 TextWrapping="Wrap"
+                                 MaxLength="20000"
+                                 VerticalScrollBarVisibility="Disabled"
+                                 Text="{Binding EditText, UpdateSourceTrigger=PropertyChanged}"
+                                 IsVisibleChanged="DescriptionEditor_IsVisibleChanged"
+                                 Visibility="{Binding IsEditing,
+                                              Converter={StaticResource BoolToVisibilityConverter}}">
+                            <TextBox.Style>
+                                <Style TargetType="TextBox">
+                                    <Style.Triggers>
+                                        <!-- Пока идёт сохранение, текст не меняем -->
+                                        <DataTrigger Binding="{Binding IsSaving}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBox.Style>
+                            <TextBox.InputBindings>
+                                <KeyBinding Key="Escape" Command="{Binding CancelDescriptionCommand}"/>
+                            </TextBox.InputBindings>
+                        </TextBox>
 
                     </Grid>
                 </Border>

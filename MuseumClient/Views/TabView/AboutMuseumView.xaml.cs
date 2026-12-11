@@ -24,5 +24,18 @@ namespace MuseumClient.Views
         {
             InitializeComponent();
         }
+
+        // При входе в режим редактирования сразу ставим курсор в конец текста
+        private void DescriptionEditor_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (e.NewValue is true && sender is TextBox box)
+            {
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    box.Focus();
+                    box.CaretIndex = box.Text.Length;
+                }), System.Windows.Threading.DispatcherPriority.Input);
+            }
+        }
     }
 }

@@ -19,6 +19,11 @@ namespace MuseumClient.ViewModels
         private string _mediaFileCount = "Загрузка...";
         private string _museumDescription = "Загрузка...";
 
+        // Описание успешно загружено с сервера (до этого редактировать нельзя,
+        // иначе в базу можно сохранить «Загрузка...» или текст ошибки)
+        private bool _isDescriptionLoaded;
+        private bool _isLoading;
+
         private readonly ApiService _apiService;
 
         // Команды
@@ -48,10 +53,14 @@ namespace MuseumClient.ViewModels
 
             // Команды
             LoadCommand = new RelayCommand(async _ => await LoadDepartmentCountAsync());
-            EditDescriptionCommand = new RelayCommand(async _ => await StartEdit());
-            SaveDescriptionCommand = new RelayCommand(async _ => await SaveDescription());
-            CancelDescriptionCommand = new RelayCommand(async _ => await CancelEdit());
+            EditDescriptionCommand = new RelayCommand(async _ => await StartEdit(),
+                _ => _isDescriptionLoaded && !IsEditing && !IsSaving);
+            SaveDescriptionCommand = new RelayCommand(async _ => await SaveDescription(),
+                _ => IsEditing && !IsSaving);
+            CancelDescriptionCommand = new RelayCommand(async _ => await CancelEdit(),
+                _ => IsEditing && !IsSaving);
 
+            // ViewModel живёт всё время работы хаба, поэтому отписка не нужна
             AuthService.Instance().AuthChanged += OnAuthChanged;
 
             CanEdit = AuthService.Instance().IsAdmin;
@@ -59,7 +68,22 @@ namespace MuseumClient.ViewModels
 
         private void OnAuthChanged()
         {
+            // Событие может прийти не из UI-потока
+            var dispatcher = Application.Current?.Dispatcher;
+
+            if (dispatcher != null && !dispatcher.CheckAccess())
+                dispatcher.Invoke(UpdateCanEdit);
+            else
+                UpdateCanEdit();
+        }
+
+        private void UpdateCanEdit()
+        {
             CanEdit = AuthService.Instance().IsAdmin;
+
+            // Права пропали посреди редактирования (смена пользователя) — выходим из режима
+            if (!CanEdit && IsEditing)
+                IsEditing = false;
         }
 
         public string DepartmentCount
@@ -113,10 +137,32 @@ namespace MuseumClient.ViewModels
             }
         }
 
+        private string _loadError = "";
+        public string LoadError
+        {
+            get => _loadError;
+            private set
+            {
+                _loadError = value;
+                OnPropertyChanged(nameof(LoadError));
+                OnPropertyChanged(nameof(HasLoadError));
+            }
+        }
+
+        public bool HasLoadError => !string.IsNullOrEmpty(_loadError);
+
         public async Task LoadDepartmentCountAsync()
         {
+            // Хаб и событие Loaded вызывают загрузку оба — второй параллельный запуск не нужен
+            if (_isLoading)
+                return;
+
+            _isLoading = true;
+
             try
             {
+                LoadError = "";
+
                 var departmentTask = _apiService.GetAsync<CountResponse>("Department/count");
                 var documentTask = _apiService.GetAsync<CountResponse>("Document/count");
                 var exhibitTask = _apiService.GetAsync<CountResponse>("Exhibit/count");
@@ -129,15 +175,31 @@ namespace MuseumClient.ViewModels
                 DocumentCount = (await documentTask).Count.ToString();
                 ExhibitCount = (await exhibitTask).Count.ToString();
                 MediaFileCount = (await mediaTask).Count.ToString();
-                MuseumDescription = (await museumTask).Data?.Description ?? string.Empty;
+
+                // Пока администратор печатает, не затираем его текст
+                if (!IsEditing)
+                    MuseumDescription = (await museumTask).Data?.Description ?? string.Empty;
+
+                _isDescriptionLoaded = true;
             }
             catch (Exception ex)
             {
-                DepartmentCount = $"Ошибка загрузки: {ex.Message}";
-                DocumentCount = $"Ошибка загрузки: {ex.Message}";
-                ExhibitCount = $"Ошибка загрузки: {ex.Message}";
-                MediaFileCount = $"Ошибка загрузки: {ex.Message}";
-                MuseumDescription = $"Ошибка загрузки: {ex.Message}";
+                // Ошибку показываем отдельно, а не вместо данных
+                LoadError = $"Не удалось загрузить данные: {ex.Message}";
+
+                if (!_isDescriptionLoaded)
+                {
+                    DepartmentCount = "—";
+                    DocumentCount = "—";
+                    ExhibitCount = "—";
+                    MediaFileCount = "—";
+                    MuseumDescription = "";
+                }
+            }
+            finally
+            {
+                _isLoading = false;
+                RaiseCommandsChanged();
             }
         }
 
@@ -149,17 +211,41 @@ namespace MuseumClient.ViewModels
             set
             {
                 _isEditing = value;
-                PropertyChanged?.Invoke(this,
-                    new PropertyChangedEventArgs(nameof(IsEditing)));
+                OnPropertyChanged(nameof(IsEditing));
+                RaiseCommandsChanged();
             }
         }
 
+        private bool _isSaving;
 
-        private string _oldDescription = "";
+        public bool IsSaving
+        {
+            get => _isSaving;
+            private set
+            {
+                _isSaving = value;
+                OnPropertyChanged(nameof(IsSaving));
+                RaiseCommandsChanged();
+            }
+        }
+
+        // Текст в поле редактирования. Основной текст (MuseumDescription) меняется
+        // только после успешного сохранения, поэтому «Отмена» ничего не восстанавливает.
+        private string _editText = "";
+
+        public string EditText
+        {
+            get => _editText;
+            set
+            {
+                _editText = value;
+                OnPropertyChanged(nameof(EditText));
+            }
+        }
 
         private Task StartEdit()
         {
-            _oldDescription = MuseumDescription;
+            EditText = MuseumDescription;
             IsEditing = true;
 
             return Task.CompletedTask;
@@ -167,36 +253,60 @@ namespace MuseumClient.ViewModels
 
         private Task CancelEdit()
         {
-            MuseumDescription = _oldDescription;
             IsEditing = false;
+            EditText = "";
 
             return Task.CompletedTask;
         }
 
         private async Task SaveDescription()
         {
+            if (IsSaving)
+                return;
+
+            var text = (EditText ?? "").Trim();
+
+            // Ничего не поменялось — просто закрываем редактор
+            if (text == MuseumDescription)
+            {
+                IsEditing = false;
+                return;
+            }
+
+            IsSaving = true;
+
             try
             {
-                var request = new
-                {
-                    Description = MuseumDescription
-                };
-
-
                 await _apiService.PutAsync<MuseumInfoResponse>(
                     "MuseumInfo",
-                    request);
+                    new { Description = text });
 
-                _oldDescription = MuseumDescription;
+                MuseumDescription = text;
                 IsEditing = false;
+                EditText = "";
 
                 InfoService.Show("Описание музея сохранено");
             }
             catch (Exception ex)
             {
+                // Редактор остаётся открытым, набранный текст не теряется
                 InfoService.Show($"Ошибка сохранения: {ex.Message}");
             }
+            finally
+            {
+                IsSaving = false;
+            }
         }
+
+        private void RaiseCommandsChanged()
+        {
+            EditDescriptionCommand.RaiseCanExecuteChanged();
+            SaveDescriptionCommand.RaiseCanExecuteChanged();
+            CancelDescriptionCommand.RaiseCanExecuteChanged();
+        }
+
+        private void OnPropertyChanged(string name)
+            => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 
         public event PropertyChangedEventHandler? PropertyChanged;
     }
