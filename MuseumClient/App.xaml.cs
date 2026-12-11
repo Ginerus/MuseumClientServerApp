@@ -1,5 +1,4 @@
-﻿using LibVLCSharp.Shared;
-using MuseumClient.Services;
+﻿using MuseumClient.Services;
 using System;
 using System.IO;
 using System.Text;
@@ -20,8 +19,6 @@ namespace MuseumClient
                 Shutdown();
                 return;
             }
-
-            Core.Initialize();
 
             base.OnStartup(e);
         }

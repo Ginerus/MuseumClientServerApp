@@ -49,8 +49,7 @@ foreach ($rid in $Runtimes) {
 
     # 1. Клиент. Версию задаём явно: программа сравнивает её с тегом релиза,
     #    поэтому AssemblyVersion обязан совпадать с версией релиза.
-    #    Папку публикации не переопределяем (-o), чтобы цель CleanupLibVLC
-    #    из MuseumClient.csproj отработала как обычно.
+    #    Папку публикации не переопределяем (-o): путь ниже вычисляется по умолчанию.
     dotnet publish $client -c Release -r $rid --self-contained $sc `
         "-p:Version=$Version" "-p:AssemblyVersion=$Version.0" "-p:FileVersion=$Version.0"
     if ($LASTEXITCODE -ne 0) { throw "Публикация клиента ($rid) не удалась." }

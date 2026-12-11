@@ -1,527 +1,393 @@
-﻿using LibVLCSharp.Shared;
-using Microsoft.Win32;
+﻿using Microsoft.Win32;
 using MuseumClient.Commands;
 using MuseumClient.Models;
 using MuseumClient.Services;
 using System;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Windows;
-using System.Windows.Interop;
 
 namespace MuseumClient.ViewModels.Details
 {
+    /// <summary>
+    /// Страница просмотра видео. Само воспроизведение происходит в веб-плеере
+    /// (Assets/Player/player.html внутри WebView2), а здесь только данные о ролике,
+    /// ссылка на поток, скачивание и открытие во внешнем проигрывателе.
+    /// Связь с плеером — в WebView2VideoBehavior.
+    /// </summary>
     public class VideoViewerViewModel : INotifyPropertyChanged, IDisposable
     {
+        // Громкость помним до закрытия программы, чтобы не выставлять её заново в каждом видео.
+        public static double LastVolume { get; set; } = 1.0;
+        public static bool LastMuted { get; set; }
+
         private readonly ApiService _apiService;
         private readonly int _id;
+        private readonly CancellationTokenSource _cts = new();
+        private bool _disposed;
 
-        private LibVLC? _libVLC;
-        private Media? _media;
+        // ---------- Данные о видео ----------
 
-        private LibVLCSharp.Shared.MediaPlayer? _mediaPlayer;
-        public LibVLCSharp.Shared.MediaPlayer? MediaPlayer
+        private string _title = "";
+        public string Title
         {
-            get => _mediaPlayer;
-            private set
-            {
-                _mediaPlayer = value;
-                OnPropertyChanged(nameof(MediaPlayer));
-            }
+            get => _title;
+            set { _title = value; OnPropertyChanged(nameof(Title)); }
         }
 
-        public string Title { get; set; } = "";
-        public string Description { get; set; } = "";
-        public string DepartmentName { get; set; } = "";
-
-
-        private bool _isLoading = true;
-        public bool IsLoading
+        private string _description = "";
+        public string Description
         {
-            get => _isLoading;
+            get => _description;
+            set { _description = value; OnPropertyChanged(nameof(Description)); }
+        }
+
+        private string _departmentName = "";
+        public string DepartmentName
+        {
+            get => _departmentName;
+            set { _departmentName = value; OnPropertyChanged(nameof(DepartmentName)); }
+        }
+
+        // ---------- Поток и обложка (передаются плееру) ----------
+
+        private string _streamUrl = "";
+        public string StreamUrl
+        {
+            get => _streamUrl;
+            private set { _streamUrl = value; OnPropertyChanged(nameof(StreamUrl)); }
+        }
+
+        private string _posterUrl = "";
+        public string PosterUrl
+        {
+            get => _posterUrl;
+            private set { _posterUrl = value; OnPropertyChanged(nameof(PosterUrl)); }
+        }
+
+        // ---------- Состояние страницы ----------
+
+        private bool _isCinemaMode;
+
+        /// <summary>
+        /// Полноэкранный режим: прячутся заголовок, описание и боковое меню,
+        /// плеер занимает всё окно. Включается самим плеером (кнопка, F, двойной клик).
+        /// </summary>
+        public bool IsCinemaMode
+        {
+            get => _isCinemaMode;
             set
             {
-                _isLoading = value;
-                OnPropertyChanged(nameof(IsLoading));
-            }
-        }
-
-        private bool _isPlaying;
-        public bool IsPlaying
-        {
-            get => _isPlaying;
-            set
-            {
-                _isPlaying = value;
-                OnPropertyChanged(nameof(IsPlaying));
-            }
-        }
-
-        private CancellationTokenSource? _volumeCts;
-
-        private int _volume = 100;
-
-        public int Volume
-        {
-            get => _volume;
-            set
-            {
-                if (value < 0)
-                    value = 0;
-
-                if (value > 100)
-                    value = 100;
-
-
-                _volume = value;
-
-                OnPropertyChanged(nameof(Volume));
-                OnPropertyChanged(nameof(VolumeIcon));
-
-
-                _volumeCts?.Cancel();
-
-                _volumeCts = new CancellationTokenSource();
-
-                var token = _volumeCts.Token;
-
-
-                Task.Run(async () =>
-                {
-                    try
-                    {
-                        await Task.Delay(80, token);
-
-
-                        if (token.IsCancellationRequested)
-                            return;
-
-
-                        Application.Current.Dispatcher.Invoke(() =>
-                        {
-                            if (MediaPlayer == null)
-                                return;
-
-
-                            MediaPlayer.Volume = value;
-
-
-                            if (value > 0 && MediaPlayer.Mute)
-                            {
-                                MediaPlayer.Mute = false;
-
-                                _muted = false;
-
-                                OnPropertyChanged(nameof(Muted));
-                                OnPropertyChanged(nameof(VolumeIcon));
-                            }
-                        });
-
-                    }
-                    catch
-                    {
-
-                    }
-
-                }, token);
-            }
-        }
-
-        private bool _muted;
-
-        public bool Muted
-        {
-            get => _muted;
-            set
-            {
-                _muted = value;
-
-                if (MediaPlayer != null)
-                {
-                    MediaPlayer.Mute = value;
-                }
-
-                OnPropertyChanged(nameof(Muted));
-                OnPropertyChanged(nameof(VolumeIcon));
-            }
-        }
-
-        public string VolumeIcon
-        {
-            get
-            {
-                if (Muted || Volume == 0)
-                    return "🔇";
-
-                if (Volume <= 50)
-                    return "🔉";
-
-                return "🔊";
-            }
-        }
-
-        private bool _isSeeking;
-
-        public RelayCommand SeekStartCommand { get; }
-        public RelayCommand SeekEndCommand { get; }
-
-        public double Position
-        {
-            get
-            {
-                if (MediaPlayer == null || MediaPlayer.Length <= 0)
-                    return 0;
-
-                return MediaPlayer.Position * 100;
-            }
-            set
-            {
-                if (MediaPlayer == null)
+                if (_isCinemaMode == value)
                     return;
 
-                MediaPlayer.Position =
-                    (float)(value / 100);
-
-                OnPropertyChanged(nameof(Position));
+                _isCinemaMode = value;
+                OnPropertyChanged(nameof(IsCinemaMode));
             }
         }
-        public string CurrentTime
+
+        private string _playerError = "";
+
+        /// <summary>Текст, если плеер вообще не удалось запустить (нет WebView2, сервер недоступен).</summary>
+        public string PlayerError
         {
-            get
+            get => _playerError;
+            private set
             {
-                if (MediaPlayer == null)
-                    return "00:00";
-
-                return TimeSpan
-                    .FromMilliseconds(MediaPlayer.Time)
-                    .ToString(@"mm\:ss");
+                _playerError = value;
+                OnPropertyChanged(nameof(PlayerError));
+                OnPropertyChanged(nameof(HasPlayerError));
             }
         }
-        public string Duration
+
+        public bool HasPlayerError => !string.IsNullOrEmpty(_playerError);
+
+        public void ReportPlayerFailure(string message) => PlayerError = message;
+
+        // ---------- Скачивание и внешний плеер ----------
+
+        private bool _isDownloading;
+        public bool IsDownloading
         {
-            get
+            get => _isDownloading;
+            private set
             {
-                if (MediaPlayer == null)
-                    return "00:00";
-
-                return TimeSpan
-                    .FromMilliseconds(MediaPlayer.Length)
-                    .ToString(@"mm\:ss");
+                _isDownloading = value;
+                OnPropertyChanged(nameof(IsDownloading));
+                DownloadCommand.RaiseCanExecuteChanged();
+                OpenExternalCommand.RaiseCanExecuteChanged();
             }
         }
 
-        private bool _isFullscreen = true;
-
-        public bool IsFullscreen
+        private string _downloadText = "Скачать";
+        public string DownloadText
         {
-            get => _isFullscreen;
-            set
-            {
-                _isFullscreen = value;
-
-                OnPropertyChanged(nameof(IsFullscreen));
-                OnPropertyChanged(nameof(FullscreenMargin));
-
-            }
+            get => _downloadText;
+            private set { _downloadText = value; OnPropertyChanged(nameof(DownloadText)); }
         }
-
-        public Thickness FullscreenMargin
-        {
-            get
-            {
-                return IsFullscreen
-                    ? new Thickness(0)
-                    : new Thickness(20, 0, 20, 20);
-            }
-        }
-
-
-        public RelayCommand TogglePlayCommand { get; }
 
         public RelayCommand DownloadCommand { get; }
-
-        public RelayCommand MuteCommand { get; }
-
-        public RelayCommand FullscreenCommand { get; }
+        public RelayCommand OpenExternalCommand { get; }
 
         public VideoViewerViewModel(int id)
         {
             _id = id;
 
-            var config =
-                new ConfigService()
-                .Server;
+            var config = new ConfigService().Server;
+            _apiService = new ApiService(config, AuthService.Instance());
 
-            _apiService =
-                new ApiService(
-                    config,
-                    AuthService.Instance());
+            DownloadCommand = new RelayCommand(
+                async _ => await DownloadAsync(),
+                _ => !IsDownloading);
 
-            TogglePlayCommand =
-            new RelayCommand(async _ =>
+            OpenExternalCommand = new RelayCommand(
+                async _ => await OpenExternalAsync(),
+                _ => !IsDownloading);
+
+            _ = LoadAsync();
+        }
+
+        private async Task LoadAsync()
+        {
+            try
             {
-                if (MediaPlayer == null)
+                var response = await _apiService
+                    .GetAsync<MediaFileSingleResponse>($"MediaFile/{_id}");
+
+                if (_disposed)
                     return;
-
-                if (MediaPlayer.IsPlaying)
-                {
-                    MediaPlayer.Pause();
-                }
-                else
-                {
-                    // видео дошло до конца
-                    if (MediaPlayer.Position >= 0.99f)
-                    {
-                        MediaPlayer.Stop();
-
-                        MediaPlayer.Position = 0;
-                    }
-
-                    MediaPlayer.Play();
-                }
-
-                await Task.CompletedTask;
-            });
-
-            MuteCommand =
-                new RelayCommand(async _ =>
-                {
-
-                    Muted = !Muted;
-
-                    await Task.CompletedTask;
-
-                });
-
-
-
-            FullscreenCommand =
-                new RelayCommand(async _ =>
-                {
-
-                    IsFullscreen = !IsFullscreen;
-
-                    await Task.CompletedTask;
-
-                });
-
-            DownloadCommand =
-                new RelayCommand(async _ =>
-                {
-                    await DownloadAsync();
-                });
-
-            SeekStartCommand =
-                new RelayCommand(async _ =>
-                {
-                    _isSeeking = true;
-                    await Task.CompletedTask;
-                });
-
-
-            SeekEndCommand =
-                new RelayCommand(async _ =>
-                {
-                    _isSeeking = false;
-                    await Task.CompletedTask;
-                });
-
-            _ = InitializeAsync();
-        }
-
-        // Тяжёлая инициализация LibVLC — в фоне, чтобы не блокировать UI.
-        // Флаги ниже настроены под слабое железо (без изменений на сервере/битрейте):
-        //  --avcodec-fast          — более быстрое, чуть менее точное декодирование
-        //  --avcodec-skiploopfilter=all — пропускает deblocking-фильтр H.264 (заметно снижает нагрузку на CPU)
-        //  --skip-frames           — при отставании пропускает кадры вместо подвисания
-        //  --drop-late-frames      — не пытается досматривать "опоздавшие" кадры
-        //  --network-caching=3000  — больше буфер на приём по сети, меньше подрывов из-за медленного диска/сети
-        //  --file-caching=1500     — то же самое для локального чтения
-        private async Task InitializeAsync()
-        {
-            try
-            {
-                IsLoading = true;
-
-                await Task.Run(() =>
-                {
-                    Core.Initialize();
-
-                    _libVLC = new LibVLC(
-                        "--avcodec-fast",
-                        "--avcodec-skiploopfilter=all",
-                        "--skip-frames",
-                        "--drop-late-frames",
-                        "--network-caching=3000",
-                        "--file-caching=1500"
-                    );
-                });
-
-                MediaPlayer = new LibVLCSharp.Shared.MediaPlayer(_libVLC!);
-
-                Volume = 100;
-
-                MediaPlayer.Playing += (s, e) =>
-                {
-                    IsPlaying = true;
-                };
-
-                MediaPlayer.Paused += (s, e) =>
-                {
-                    IsPlaying = false;
-                };
-
-                MediaPlayer.EndReached += (s, e) =>
-                {
-                    Application.Current.Dispatcher.Invoke(() =>
-                    {
-                        IsPlaying = false;
-
-                        OnPropertyChanged(nameof(Position));
-                        OnPropertyChanged(nameof(CurrentTime));
-                    });
-                };
-
-                MediaPlayer.PositionChanged += (s, e) =>
-                {
-                    Application.Current.Dispatcher.Invoke(() =>
-                    {
-
-                        if (!_isSeeking)
-                        {
-                            OnPropertyChanged(nameof(Position));
-                        }
-
-                        OnPropertyChanged(nameof(CurrentTime));
-
-                    });
-                };
-
-                MediaPlayer.LengthChanged += (s, e) =>
-                {
-                    OnPropertyChanged(nameof(Duration));
-                };
-
-                await LoadVideoAsync();
-            }
-            catch (Exception ex)
-            {
-                Description = $"Не удалось инициализировать проигрыватель: {ex.Message}";
-                OnPropertyChanged(nameof(Description));
-                IsLoading = false;
-            }
-        }
-
-        public async Task LoadVideoAsync()
-        {
-            try
-            {
-                IsLoading = true;
-
-                var response =
-                    await _apiService
-                    .GetAsync<MediaFileSingleResponse>(
-                        $"MediaFile/{_id}");
 
                 if (response?.Data != null)
                 {
-                    Title =
-                        response.Data.Title;
-
-                    Description =
-                        response.Data.Description;
-
-                    DepartmentName =
-                        response.Data.Department?.Name ?? "";
-
-                    OnPropertyChanged(nameof(Title));
-                    OnPropertyChanged(nameof(Description));
-                    OnPropertyChanged(nameof(DepartmentName));
+                    Title = response.Data.Title;
+                    Description = response.Data.Description;
+                    DepartmentName = response.Data.Department?.Name ?? "";
                 }
 
-                var streamUrl =
-                    $"{AuthService.Instance().BaseUrl}/api/MediaFile/stream/{_id}" +
-                    $"?size=video&token={AuthService.Instance().CurrentToken}";
+                var auth = AuthService.Instance();
+                var token = Uri.EscapeDataString(auth.CurrentToken ?? "");
+                var baseUrl = $"{auth.BaseUrl}/api/MediaFile/stream/{_id}";
 
-                _media =
-                    new Media(
-                        _libVLC!,
-                        streamUrl,
-                        FromType.FromLocation);
-
-                MediaPlayer!.Media = _media;
-
-                MediaPlayer.Play();
+                // Ссылка на поток отдаётся последней: к этому моменту заголовок уже известен,
+                // и плеер получает всё одним сообщением.
+                PosterUrl = $"{baseUrl}?size=thumb&token={token}";
+                StreamUrl = $"{baseUrl}?size=video&token={token}";
             }
             catch (Exception ex)
             {
-                Description =
-                    ex.Message;
-
-                OnPropertyChanged(nameof(Description));
-            }
-            finally
-            {
-                IsLoading = false;
+                if (!_disposed)
+                    PlayerError = $"Не удалось получить данные о видео: {ex.Message}";
             }
         }
 
+        // ---------- Скачивание ----------
+
         private async Task DownloadAsync()
         {
+            if (IsDownloading)
+                return;
 
-            var bytes =
-                await _apiService.GetBytesAsync(
-                    $"MediaFile/stream/{_id}?size=video");
+            string? path = null;
 
-            var dialog =
-                new SaveFileDialog
+            try
+            {
+                IsDownloading = true;
+                DownloadText = "Подготовка…";
+
+                using var response = await _apiService
+                    .GetStreamResponseAsync($"MediaFile/stream/{_id}?size=video", _cts.Token);
+
+                response.EnsureSuccessStatusCode();
+
+                // Расширение берём из ответа сервера: видео бывает mp4, mov и avi,
+                // а не только mp4, как считалось раньше.
+                var extension = ExtensionFor(response.Content.Headers.ContentType?.MediaType);
+
+                var dialog = new SaveFileDialog
                 {
-                    FileName = $"{Title}.mp4",
-                    Filter = "MP4 (*.mp4)|*.mp4"
+                    FileName = SafeFileName(Title) + extension,
+                    DefaultExt = extension,
+                    Filter = $"Видео (*{extension})|*{extension}|Все файлы (*.*)|*.*"
                 };
 
-            if (dialog.ShowDialog() == true)
-            {
+                if (dialog.ShowDialog() != true)
+                    return;
 
-                File.WriteAllBytes(
-                    dialog.FileName,
-                    bytes);
+                path = dialog.FileName;
+                await CopyToFileAsync(response, path, "Скачивание");
+                path = null; // успех — файл оставляем
+
+                InfoService.Show("Видео сохранено.");
+            }
+            catch (OperationCanceledException)
+            {
+                // страницу закрыли — тихо выходим
+            }
+            catch (Exception ex)
+            {
+                InfoService.Show($"Не удалось скачать видео:\n{ex.Message}");
+            }
+            finally
+            {
+                TryDelete(path); // недокачанный файл не оставляем
+                DownloadText = "Скачать";
+                IsDownloading = false;
+            }
+        }
+
+        /// <summary>
+        /// Скачивает видео во временную папку и открывает программой по умолчанию.
+        /// Нужно для форматов, которые встроенный плеер не воспроизводит (например AVI).
+        /// </summary>
+        private async Task OpenExternalAsync()
+        {
+            if (IsDownloading)
+                return;
+
+            string? path = null;
+
+            try
+            {
+                IsDownloading = true;
+                DownloadText = "Подготовка…";
+
+                using var response = await _apiService
+                    .GetStreamResponseAsync($"MediaFile/stream/{_id}?size=video", _cts.Token);
+
+                response.EnsureSuccessStatusCode();
+
+                var extension = ExtensionFor(response.Content.Headers.ContentType?.MediaType);
+
+                var folder = Path.Combine(Path.GetTempPath(), "MuseumSpace", "video");
+                Directory.CreateDirectory(folder);
+                CleanOldFiles(folder);
+
+                // Уникальное имя: прошлая копия может быть ещё открыта во внешнем плеере и заблокирована.
+                path = Path.Combine(folder, $"video-{_id}-{DateTime.Now:HHmmss}{extension}");
+                await CopyToFileAsync(response, path, "Загрузка");
+
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                path = null; // файл открыт — не удаляем
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                InfoService.Show($"Не удалось открыть видео:\n{ex.Message}");
+            }
+            finally
+            {
+                TryDelete(path);
+                DownloadText = "Скачать";
+                IsDownloading = false;
+            }
+        }
+
+        /// <summary>Пишет ответ на диск потоком, без загрузки всего файла в память.</summary>
+        private async Task CopyToFileAsync(HttpResponseMessage response, string path, string verb)
+        {
+            var total = response.Content.Headers.ContentLength ?? 0;
+
+            await using var source = await response.Content.ReadAsStreamAsync(_cts.Token);
+            await using var target = new FileStream(
+                path, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
+
+            var buffer = new byte[81920];
+            long done = 0;
+            var lastPercent = -1;
+            int read;
+
+            while ((read = await source.ReadAsync(buffer, _cts.Token)) > 0)
+            {
+                await target.WriteAsync(buffer.AsMemory(0, read), _cts.Token);
+                done += read;
+
+                if (total > 0)
+                {
+                    var percent = (int)(done * 100 / total);
+                    if (percent != lastPercent)
+                    {
+                        lastPercent = percent;
+                        DownloadText = $"{verb} {percent}%";
+                    }
+                }
+            }
+        }
+
+        private static string ExtensionFor(string? mediaType) =>
+            mediaType?.ToLowerInvariant() switch
+            {
+                "video/quicktime" => ".mov",
+                "video/x-msvideo" => ".avi",
+                "video/webm" => ".webm",
+                _ => ".mp4"
+            };
+
+        private static string SafeFileName(string name)
+        {
+            var invalid = Path.GetInvalidFileNameChars();
+            var clean = new string((name ?? "").Select(c => invalid.Contains(c) ? '_' : c).ToArray()).Trim();
+            return clean.Length == 0 ? "video" : clean;
+        }
+
+        private static void CleanOldFiles(string folder)
+        {
+            try
+            {
+                foreach (var file in Directory.GetFiles(folder))
+                {
+                    if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-1))
+                        File.Delete(file);
+                }
+            }
+            catch
+            {
+                // чистка не критична (файл может быть открыт во внешнем плеере)
+            }
+        }
+
+        private static void TryDelete(string? path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return;
+
+            try
+            {
+                if (File.Exists(path))
+                    File.Delete(path);
+            }
+            catch
+            {
             }
         }
 
         public void Dispose()
         {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+
             try
             {
-                MediaPlayer?.Stop();
-
-                if (MediaPlayer != null)
-                    MediaPlayer.Media = null;
-
-                _media?.Dispose();
-
-                MediaPlayer?.Dispose();
-
-                _libVLC?.Dispose();
+                _cts.Cancel();
+                _cts.Dispose();
             }
             catch
             {
-
             }
         }
 
-
         public event PropertyChangedEventHandler? PropertyChanged;
-
 
         private void OnPropertyChanged(string name)
         {
-            PropertyChanged?.Invoke(
-                this,
-                new PropertyChangedEventArgs(name));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         }
-
     }
 }

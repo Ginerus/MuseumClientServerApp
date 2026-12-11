@@ -12,9 +12,9 @@
 	  <AssemblyName>MuseumSpace</AssemblyName>
 	  <Product>Museum Space</Product>
 	  
-	  <Version>1.0.1</Version>
-	  <AssemblyVersion>1.0.1.0</AssemblyVersion>
-	  <FileVersion>1.0.1.0</FileVersion>
+	  <Version>1.0.2</Version>
+	  <AssemblyVersion>1.0.2.0</AssemblyVersion>
+	  <FileVersion>1.0.2.0</FileVersion>
 	  
   </PropertyGroup>
 
@@ -33,13 +33,10 @@
   <ItemGroup>
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.5.1" />
     <PackageReference Include="HandyControl" Version="3.5.1" />
-    <PackageReference Include="LibVLCSharp" Version="3.10.0" />
-    <PackageReference Include="LibVLCSharp.WPF" Version="3.10.0" />
     <PackageReference Include="MahApps.Metro.IconPacks" Version="6.2.1" />
     <PackageReference Include="Markdig" Version="1.2.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4022.49" />
     <PackageReference Include="Microsoft.Xaml.Behaviors.Wpf" Version="1.1.142" />
-    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.23.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -51,21 +48,9 @@
     <Compile Include="..\Shared\UpdateManifest.cs" Link="Shared\UpdateManifest.cs" />
   </ItemGroup>
 
-	<Target Name="CleanupLibVLC" AfterTargets="Publish">
-		<ItemGroup>
-			<!-- Удаляем win-arm64 целиком -->
-			<LibVLCFoldersToRemove Include="$(PublishDir)libvlc\win-arm64" />
-
-			<!-- Очистка win-x64 -->
-			<LibVLCFoldersToRemove Include="&#xD;&#xA;            $(PublishDir)libvlc\win-x64\hrtfs;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\access_output;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\audio_mixer;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\d3d9;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\d3d11;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\gui;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\keystore;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\logger;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\lua;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\meta_engine;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\misc;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\mux;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\packetizer;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\services_discovery;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\spu;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\stream_extractor;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\stream_out;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\text_renderer;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\video_chroma;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\video_splitter;&#xD;&#xA;            $(PublishDir)libvlc\win-x64\plugins\visualization" />
-
-			<!-- Очистка win-x86 -->
-			<LibVLCFoldersToRemove Include="&#xD;&#xA;            $(PublishDir)libvlc\win-x86\hrtfs;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\access_output;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\audio_mixer;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\d3d9;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\d3d11;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\gui;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\keystore;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\logger;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\lua;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\meta_engine;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\misc;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\mux;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\packetizer;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\services_discovery;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\spu;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\stream_extractor;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\stream_out;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\text_renderer;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\video_chroma;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\video_splitter;&#xD;&#xA;            $(PublishDir)libvlc\win-x86\plugins\visualization" />
-		</ItemGroup>
-
-		<RemoveDir Directories="@(LibVLCFoldersToRemove)" />
-
-		<Message Text="LibVLC cleanup completed." Importance="high" />
-	</Target>
+  <ItemGroup>
+    <!-- Веб-плеер для WebView2 (читается из ресурсов сборки) -->
+    <EmbeddedResource Include="Assets\Player\player.html" LogicalName="player.html" />
+  </ItemGroup>
 
 </Project>

@@ -63,6 +63,20 @@ namespace MuseumClient.Services
             return await response.Content.ReadAsByteArrayAsync();
         }
 
+        /// <summary>
+        /// Открывает ответ сервера, не читая тело: для больших файлов (видео),
+        /// которые нужно писать на диск потоком. Таймаут клиента действует только до получения заголовков.
+        /// </summary>
+        public async Task<HttpResponseMessage> GetStreamResponseAsync(string endpoint, CancellationToken ct = default)
+        {
+            ApplyHeaders();
+
+            return await _client.GetAsync(
+                BuildUrl(endpoint),
+                HttpCompletionOption.ResponseHeadersRead,
+                ct);
+        }
+
         public async Task<T> PostAsync<T>(string endpoint, object payload)
         {
             ApplyHeaders();

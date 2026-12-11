@@ -25,9 +25,17 @@ namespace MuseumClient.Services
         {
             Directory.CreateDirectory(UserDataFolder);
 
+            var options = new CoreWebView2EnvironmentOptions
+            {
+                // Видео должно начинаться само при открытии страницы, как в прежнем плеере.
+                // Без этого Chromium запрещает старт со звуком без клика внутри страницы.
+                AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required"
+            };
+
             return await CoreWebView2Environment.CreateAsync(
                 null,
-                UserDataFolder);
+                UserDataFolder,
+                options);
         }
     }
 }
