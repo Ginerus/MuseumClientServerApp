@@ -70,7 +70,7 @@
                        VerticalAlignment="Center"
                        Margin="20,0,0,0"/>
 
-            <Button Content="➕ Добавить отдел"
+            <Button Content="Добавить отдел"
                     Width="170"
                     Height="38"
                     HorizontalAlignment="Right"

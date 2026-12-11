@@ -217,6 +217,16 @@ namespace MuseumClient.ViewModels
                 ShowServerSettings = !ShowServerSettings;
                 await Task.CompletedTask;
             });
+
+            // Кнопка «Обновить» рядом с шестерёнкой. LoginViewModel существует в единственном
+            // экземпляре на всё время работы программы, поэтому отписываться не нужно.
+            InstallUpdateCommand = new RelayCommand(_ =>
+            {
+                UpdateUiService.ShowAvailableUpdate();
+                return Task.CompletedTask;
+            });
+
+            UpdateUiService.AvailableUpdateChanged += OnAvailableUpdateChanged;
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -256,5 +266,14 @@ namespace MuseumClient.ViewModels
         }
 
         public RelayCommand ToggleServerSettingsCommand { get; }
+        public RelayCommand InstallUpdateCommand { get; }
+
+        // Видна, только если найдена новая версия (например, пользователь нажал «Позже» при запуске)
+        public bool HasUpdate => UpdateUiService.AvailableUpdate != null;
+
+        private void OnAvailableUpdateChanged()
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasUpdate)));
+        }
     }
 }

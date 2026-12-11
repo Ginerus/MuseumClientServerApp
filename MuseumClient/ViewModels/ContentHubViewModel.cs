@@ -76,8 +76,6 @@ namespace MuseumClient.ViewModels
         public RelayCommand ExitCommand { get; }
         public RelayCommand ShowSettingsCommand { get; }
 
-
-
         public ContentHubViewModel(MainViewModel mainVM)
         {
             _mainVM = mainVM;
@@ -132,6 +130,7 @@ namespace MuseumClient.ViewModels
 
             ExitCommand = new RelayCommand(async _ =>
             {
+
                 AuthService.Instance().Logout();
 
                 _mainVM.ShowLoginView();

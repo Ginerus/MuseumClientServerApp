@@ -20,6 +20,37 @@ namespace MuseumClient.Services
         private static bool _busy;
         private static Version? _dismissedVersion;
 
+        private static UpdateInfo? _available;
+
+        /// <summary>Найденное, но ещё не установленное обновление (null — обновлений нет).</summary>
+        public static UpdateInfo? AvailableUpdate
+        {
+            get => _available;
+            private set
+            {
+                _available = value;
+                AvailableUpdateChanged?.Invoke();
+            }
+        }
+
+        /// <summary>Срабатывает, когда появилось или пропало доступное обновление.</summary>
+        public static event Action? AvailableUpdateChanged;
+
+        /// <summary>Открыть окно установки для уже найденного обновления (кнопка в меню).</summary>
+        public static void ShowAvailableUpdate()
+        {
+            var update = AvailableUpdate;
+            if (update == null)
+                return;
+
+            var window = new UpdateWindow(update, Service)
+            {
+                Owner = Application.Current.MainWindow
+            };
+
+            window.ShowDialog();
+        }
+
         /// <summary>Вызывается один раз после открытия главного окна.</summary>
         public static async void StartBackgroundChecks()
         {
@@ -56,6 +87,10 @@ namespace MuseumClient.Services
                         InfoService.Show($"Не удалось проверить обновления:\n{ex.Message}");
                     return;
                 }
+
+                // Запоминаем результат: по нему в меню показывается кнопка «Обновить»,
+                // даже если пользователь закрыл окно обновления
+                AvailableUpdate = update;
 
                 if (update == null)
                 {

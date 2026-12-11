@@ -83,7 +83,7 @@
 
         <!-- Кнопка администратора -->
 
-        <Button Content="➕ Добавить статью"
+        <Button Content="Добавить статью"
             Width="170"
             Height="38"
             HorizontalAlignment="Right"

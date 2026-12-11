@@ -70,7 +70,7 @@
                        Foreground="#1F2937"
                        VerticalAlignment="Center"/>
 
-            <Button Content="➕ Добавить экспонат"
+            <Button Content="Добавить экспонат"
                     MinWidth="170"
                     Height="38"
                     HorizontalAlignment="Right"

@@ -92,7 +92,7 @@
         <StackPanel Grid.Row="1"
                     Orientation="Horizontal"
                     Margin="16,0,16,10">
-            <Button Content="📚 Всё"
+            <Button Content="Всё"
                 Command="{Binding SelectSectionCommand}"
                 CommandParameter="All">
                 <Button.Style>
@@ -107,7 +107,7 @@
                 </Button.Style>
             </Button>
 
-            <Button Content="🏺 Экспонаты"
+            <Button Content="Экспонаты"
                     Command="{Binding SelectSectionCommand}"
                     CommandParameter="Exhibits">
                 <Button.Style>
@@ -122,7 +122,7 @@
                 </Button.Style>
             </Button>
 
-            <Button Content="📰 Статьи"
+            <Button Content="Статьи"
                     Command="{Binding SelectSectionCommand}"
                     CommandParameter="Articles">
                 <Button.Style>
@@ -137,7 +137,7 @@
                 </Button.Style>
             </Button>
 
-            <Button Content="🖼 Изображения"
+            <Button Content="Изображения"
                     Command="{Binding SelectSectionCommand}"
                     CommandParameter="Images">
                 <Button.Style>
@@ -152,7 +152,7 @@
                 </Button.Style>
             </Button>
 
-            <Button Content="🎥 Видео"
+            <Button Content="Видео"
                     Command="{Binding SelectSectionCommand}"
                     CommandParameter="Videos">
                 <Button.Style>

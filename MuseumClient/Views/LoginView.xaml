@@ -145,6 +145,24 @@
 
                 </StackPanel>
 
+                <!-- КНОПКА «ОБНОВИТЬ»: слева от шестерёнки, видна только при наличии обновления -->
+                <Button Content="Доступно обновление"
+                        Command="{Binding InstallUpdateCommand}"
+                        Height="40"
+                        Padding="14,0"
+                        Margin="0,0,48,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        Background="#22C55E"
+                        Foreground="White"
+                        BorderBrush="#16A34A"
+                        BorderThickness="2"
+                        FontSize="14"
+                        FontWeight="SemiBold"
+                        Cursor="Hand"
+                        ToolTip="Доступна новая версия программы"
+                        Visibility="{Binding HasUpdate, Converter={StaticResource BoolToVisibilityConverter}}"/>
+
                 <!-- SETTINGS BUTTON -->
                 <Button x:Name="SettingsButton"
                         Width="40"

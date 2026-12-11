@@ -68,7 +68,7 @@
         <!-- ADMIN ADD BUTTON -->
         <!-- ========================= -->
 
-        <Button Content="➕ Добавить изображение"
+        <Button Content="Добавить изображение"
                 Width="200"
                 Height="38"
                 HorizontalAlignment="Right"

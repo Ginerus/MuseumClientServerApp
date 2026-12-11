@@ -67,7 +67,7 @@
         <!-- ADMIN ADD BUTTON -->
         <!-- ========================= -->
 
-        <Button Content="➕ Добавить видео"
+        <Button Content="Добавить видео"
                 Width="180"
                 Height="38"
                 HorizontalAlignment="Right"

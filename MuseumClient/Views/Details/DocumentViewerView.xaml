@@ -46,7 +46,7 @@
                             Orientation="Horizontal"
                             HorizontalAlignment="Right">
 
-                    <Button Content="🖨 Печать"
+                    <Button Content="Печать"
                             Click="PrintButton_Click"
                             Width="120"
                             Height="36"
